@@ -96,12 +96,6 @@ npm run install-linux
 
 ---
 
-## 📸 Screenshots
-
-> *Add screenshots here by dropping them into a `docs/` folder and linking them like `![Material IDE](docs/screenshot.png)`.*
-
----
-
 <div align="center">
 Made by <a href="https://github.com/xqzeel">xqzeel</a>
 </div>

@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="dark" data-palette="cobalt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta id="meta-color-scheme" name="color-scheme" content="dark" />
+  <title>Material IDE</title>
+  <!-- Apply persisted M3 theme & sidebar width before first paint -->
+  <script>
+    try {
+      const raw = localStorage.getItem("material_ide.settings.v1");
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s.mode === "light" || s.mode === "dark") {
+          document.documentElement.dataset.mode = s.mode;
+          const meta = document.getElementById("meta-color-scheme");
+          if (meta) meta.content = s.mode;
+        }
+        if (["cobalt", "iris", "sage", "sakura"].includes(s.palette)) {
+          document.documentElement.dataset.palette = s.palette;
+        } else {
+          const cached = localStorage.getItem("material_ide.dynamic_vars.v1");
+          if (cached) {
+            const vars = JSON.parse(cached);
+            for (const [k, v] of Object.entries(vars)) {
+              document.documentElement.style.setProperty(k, v);
+            }
+          }
+        }
+      }
+      const savedW = Number(localStorage.getItem("material_ide.sidebar_width.v1"));
+      if (savedW >= 200 && savedW <= 480) {
+        document.documentElement.style.setProperty("--sidebar-width", savedW + "px");
+      }
+    } catch (_) {}
+  </script>
+  <link rel="stylesheet" href="./vendor/xterm.bundle.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="ide-shell" data-sidebar="open">
+    <!-- Scrim for compact/mobile floating drawer -->
+    <div id="sidebar-scrim" class="sidebar-scrim" aria-hidden="true"></div>
+
+    <!-- Slim Vertical Material 3 Navigation Rail (surfaceContainer) -->
+    <nav id="nav-rail" class="nav-rail" aria-label="Primary destinations">
+      <div class="nav-rail-top">
+        <button
+          id="rail-explorer"
+          class="rail-item"
+          type="button"
+          title="Explorer (Ctrl+Shift+E)"
+          aria-label="Explorer"
+          aria-pressed="true"
+          data-rail-view="explorer"
+        >
+          <span class="rail-pill">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            </svg>
+          </span>
+        </button>
+
+        <button
+          id="rail-search"
+          class="rail-item"
+          type="button"
+          title="Search in workspace (Ctrl+Shift+F)"
+          aria-label="Search"
+          aria-pressed="false"
+          data-rail-view="search"
+        >
+          <span class="rail-pill">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+          </span>
+        </button>
+
+        <button
+          id="rail-git"
+          class="rail-item"
+          type="button"
+          title="Source Control (Ctrl+Shift+G)"
+          aria-label="Source Control"
+          aria-pressed="false"
+          data-rail-view="git"
+        >
+          <span class="rail-pill">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="18" cy="18" r="3"/>
+              <circle cx="6" cy="6" r="3"/>
+              <path d="M6 9v6a3 3 0 0 0 3 3h6"/>
+              <path d="M6 9v12"/>
+            </svg>
+          </span>
+          <span id="rail-git-badge" class="rail-badge" hidden aria-hidden="true">0</span>
+        </button>
+      </div>
+
+      <div class="nav-rail-bottom">
+        <button
+          id="btn-open-settings"
+          class="rail-item"
+          type="button"
+          title="Settings (Ctrl+,)"
+          aria-label="Settings"
+          aria-pressed="false"
+        >
+          <span class="rail-pill">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Resizable Floating Rounded Sidebar (surfaceContainer over surfaceDim) -->
+    <aside id="sidebar" class="sidebar" aria-label="Workspace sidebar">
+      <div class="sidebar-inner">
+        <!-- Clean Workspace Switcher Header -->
+        <header class="sidebar-header">
+          <button
+            id="btn-workspace-switcher"
+            class="workspace-switcher"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            title="Switch workspace or open folder"
+          >
+            <span id="workspace-name" class="workspace-switcher-name">No Workspace</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="workspace-switcher-caret" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </button>
+
+          <div id="explorer-header-actions" class="sidebar-header-actions">
+            <button
+              id="btn-new-file"
+              class="icon-btn sidebar-tool-btn"
+              type="button"
+              title="New file (Ctrl+N)"
+              aria-label="Create new file"
+              disabled
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="12" y1="18" x2="12" y2="12"/>
+                <line x1="9" y1="15" x2="15" y2="15"/>
+              </svg>
+            </button>
+            <button
+              id="btn-new-folder"
+              class="icon-btn sidebar-tool-btn"
+              type="button"
+              title="New folder"
+              aria-label="Create new folder"
+              disabled
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                <line x1="12" y1="11" x2="12" y2="17"/>
+                <line x1="9" y1="14" x2="15" y2="14"/>
+              </svg>
+            </button>
+            <button
+              id="btn-refresh-tree"
+              class="icon-btn sidebar-tool-btn"
+              type="button"
+              title="Refresh workspace"
+              aria-label="Refresh workspace folder"
+              disabled
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                <polyline points="21 3 21 9 15 9"/>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Sidebar Explorer View -->
+        <div id="sidebar-explorer-view" class="sidebar-panel">
+          <nav id="tree-scroll" class="tree-scroll" aria-label="Files">
+            <ul id="file-tree" class="file-tree" role="tree" aria-label="Workspace files"></ul>
+
+            <!-- Centered Open Folder empty state (shown only when no workspace is open) -->
+            <div id="tree-empty" class="tree-empty">
+              <div class="tree-empty-icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                </svg>
+              </div>
+              <p class="tree-empty-title">No folder open</p>
+              <p class="tree-empty-desc">Open a local project directory or explore sample files.</p>
+              <button id="btn-open-folder" class="m3-btn m3-btn-filled" type="button">
+                <span>Open Folder</span>
+              </button>
+              <button id="btn-load-demo-sidebar" class="m3-btn m3-btn-text" type="button">
+                Try Demo Workspace
+              </button>
+            </div>
+          </nav>
+        </div>
+
+        <!-- Sidebar Global Search View (Ctrl+Shift+F) -->
+        <section id="sidebar-search-view" class="sidebar-panel search-panel" aria-label="Global workspace search" hidden>
+          <div class="search-controls">
+            <div class="search-input-pill">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="search-input-icon" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input
+                id="input-global-search"
+                class="search-input"
+                type="text"
+                placeholder="Search in files..."
+                autocomplete="off"
+                spellcheck="false"
+                aria-label="Search workspace files"
+              />
+            </div>
+
+            <div class="search-options-row">
+              <div class="search-toggle-group" role="group" aria-label="Search options">
+                <button
+                  id="btn-search-case"
+                  class="search-toggle-pill"
+                  type="button"
+                  title="Match case"
+                  aria-label="Case sensitive search"
+                  aria-pressed="false"
+                >Aa</button>
+                <button
+                  id="btn-search-regex"
+                  class="search-toggle-pill"
+                  type="button"
+                  title="Use regular expression"
+                  aria-label="Regex search"
+                  aria-pressed="false"
+                >.*</button>
+              </div>
+              <span id="search-summary" class="search-summary">Type to search</span>
+            </div>
+          </div>
+
+          <div id="search-results" class="search-results" role="region" aria-label="Search results"></div>
+        </section>
+
+        <!-- Sidebar Source Control / Git View (Ctrl+Shift+G) -->
+        <section id="sidebar-git-view" class="sidebar-panel git-panel" aria-label="Source Control" hidden>
+          <div id="git-repo-body" class="git-repo-body">
+            <div class="git-branch-row">
+              <span class="git-branch-pill">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="18" cy="18" r="3"/>
+                  <circle cx="6" cy="6" r="3"/>
+                  <path d="M6 9v6a3 3 0 0 0 3 3h6"/>
+                  <path d="M6 9v12"/>
+                </svg>
+                <span id="git-branch-name">main</span>
+              </span>
+              <button
+                id="btn-git-refresh"
+                class="icon-btn sidebar-tool-btn"
+                type="button"
+                title="Refresh Git status"
+                aria-label="Refresh Git status"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                  <polyline points="21 3 21 9 15 9"/>
+                </svg>
+              </button>
+            </div>
+
+            <form id="form-git-commit" class="git-commit-box">
+              <textarea
+                id="input-git-commit"
+                class="git-commit-input"
+                rows="3"
+                placeholder="Commit message..."
+                aria-label="Git commit message"
+              ></textarea>
+              <button id="btn-git-commit" class="m3-btn m3-btn-filled git-commit-btn" type="submit">
+                Commit
+              </button>
+            </form>
+
+            <div class="git-lists-scroll">
+              <div id="git-staged-section" class="git-section" hidden>
+                <div class="git-section-header">
+                  <span>Staged Changes</span>
+                  <span id="git-staged-count" class="git-count-pill">0</span>
+                </div>
+                <ul id="git-staged-list" class="git-file-list"></ul>
+              </div>
+
+              <div id="git-changes-section" class="git-section" hidden>
+                <div class="git-section-header">
+                  <span>Changes</span>
+                  <span id="git-changes-count" class="git-count-pill">0</span>
+                </div>
+                <ul id="git-changes-list" class="git-file-list"></ul>
+              </div>
+
+              <div id="git-clean-state" class="search-empty-state" hidden>
+                Working tree clean. No pending changes.
+              </div>
+            </div>
+          </div>
+
+          <div id="git-empty-state" class="tree-empty" hidden>
+            <div class="tree-empty-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="18" cy="18" r="3"/>
+                <circle cx="6" cy="6" r="3"/>
+                <path d="M6 9v6a3 3 0 0 0 3 3h6"/>
+                <path d="M6 9v12"/>
+              </svg>
+            </div>
+            <p class="tree-empty-title">No Git repository</p>
+            <p class="tree-empty-desc">Open a Git-tracked project folder to review diffs, stage files, and commit.</p>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Draggable Sidebar Width Resizer -->
+    <div
+      id="sidebar-resizer"
+      class="sidebar-resizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize sidebar"
+      tabindex="0"
+    >
+      <span class="sidebar-resizer-pill" aria-hidden="true"></span>
+    </div>
+
+    <!-- Main Workspace Column -->
+    <div class="workspace-column">
+      <!-- Top Floating Pill Bar: Sidebar Toggle + Pill Tab Bar + Split + Run + Contextual Save -->
+      <header class="top-bar" aria-label="Editor navigation and tabs">
+        <button
+          id="btn-toggle-sidebar"
+          class="icon-btn icon-btn-surface"
+          type="button"
+          title="Toggle sidebar (Ctrl+B)"
+          aria-label="Toggle sidebar"
+          aria-controls="sidebar"
+          aria-expanded="true"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="4"/>
+            <line x1="9" y1="3" x2="9" y2="21"/>
+          </svg>
+        </button>
+
+        <!-- Pill Tab Bar Container (surfaceContainer) -->
+        <div class="tab-bar-shell" aria-label="Open files">
+          <div id="tab-list" class="tab-list" role="tablist" aria-label="Open editor tabs">
+            <div id="tab-indicator" class="tab-indicator" aria-hidden="true"></div>
+          </div>
+          <div id="tabs-placeholder" class="tabs-placeholder">
+            No open files
+          </div>
+        </div>
+
+        <!-- Contextual Action Cluster: Split + Run + Save -->
+        <div class="top-bar-actions">
+          <button
+            id="btn-toggle-split"
+            class="icon-btn icon-btn-surface split-toggle-btn"
+            type="button"
+            title="Toggle split editor (Ctrl+\)"
+            aria-label="Toggle side-by-side split editor"
+            aria-pressed="false"
+          >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3.5"/>
+              <line x1="12" y1="4" x2="12" y2="20"/>
+            </svg>
+          </button>
+
+          <button
+            id="btn-run"
+            class="m3-btn m3-btn-tonal run-btn"
+            type="button"
+            title="Run active file (F5 / Ctrl+Enter)"
+            aria-label="Run active file"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/>
+            </svg>
+            <span>Run</span>
+          </button>
+
+          <button
+            id="btn-save"
+            class="m3-btn m3-btn-tonal save-btn"
+            type="button"
+            title="Save file (Ctrl+S)"
+            aria-label="Save active file"
+            disabled
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+              <polyline points="17 21 17 13 7 13 7 21"/>
+              <polyline points="7 3 7 8 15 8"/>
+            </svg>
+            <span id="btn-save-label">Saved</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Canvas (surfaceContainerLow): Split Editor Panes + Bottom Drawer + Status Strip -->
+      <main class="editor-stage" aria-label="Workspace canvas">
+        <div id="editor-viewport" class="editor-viewport" data-split="false">
+          <!-- Primary Pane -->
+          <div id="pane-primary" class="editor-pane" data-pane="primary" data-active="true">
+            <div id="pane-primary-header" class="pane-header" hidden>
+              <span class="pane-active-dot" aria-hidden="true"></span>
+              <span id="pane-primary-title" class="pane-title">No file</span>
+              <span id="pane-primary-dirty" class="tab-dirty" hidden aria-hidden="true"></span>
+            </div>
+
+            <!-- Single-Line Editor Breadcrumbs Bar -->
+            <nav id="breadcrumbs-primary" class="breadcrumbs-bar" aria-label="File path breadcrumbs" hidden></nav>
+
+            <!-- Active Primary CodeMirror Mount -->
+            <div id="editor-host" class="editor-host" hidden></div>
+
+            <!-- Read-Only Git Diff Viewer Pane -->
+            <section id="diff-pane" class="diff-pane" aria-label="Git diff viewer" hidden>
+              <header class="diff-header">
+                <div class="diff-header-meta">
+                  <span id="diff-title" class="diff-title">Diff</span>
+                  <span id="diff-badge" class="status-pill-muted">Working Tree</span>
+                  <span id="diff-stats" class="diff-stats"></span>
+                </div>
+                <button id="btn-diff-open-file" class="m3-btn m3-btn-tonal diff-open-btn" type="button">
+                  Open File
+                </button>
+              </header>
+              <div id="diff-lines" class="diff-lines"></div>
+            </section>
+
+            <!-- Native Settings Tab Pane -->
+            <section id="settings-pane" class="settings-pane" aria-labelledby="settings-heading" hidden>
+              <div class="settings-content">
+                <header class="settings-hero">
+                  <h1 id="settings-heading" class="settings-title">Settings</h1>
+                  <p class="settings-subtitle">Personalize your Material 3 tonal palette, appearance, and saving workflow. Changes apply immediately.</p>
+                </header>
+
+                <!-- Tonal Card 1: Theme & Appearance -->
+                <section class="settings-card" aria-labelledby="settings-appearance-title">
+                  <div class="settings-card-header">
+                    <div>
+                      <h2 id="settings-appearance-title" class="settings-card-title">Appearance</h2>
+                      <p class="settings-card-desc">Switch between dark and light tonal schemes and choose your M3 Expressive palette.</p>
+                    </div>
+
+                    <div class="segmented-pill" role="group" aria-label="Color mode">
+                      <button
+                        id="btn-mode-dark"
+                        class="segmented-option"
+                        type="button"
+                        data-mode-option="dark"
+                        aria-pressed="true"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                        </svg>
+                        <span>Dark</span>
+                      </button>
+                      <button
+                        id="btn-mode-light"
+                        class="segmented-option"
+                        type="button"
+                        data-mode-option="light"
+                        aria-pressed="false"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="5"/>
+                          <line x1="12" y1="1" x2="12" y2="3"/>
+                          <line x1="12" y1="21" x2="12" y2="23"/>
+                          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+                          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+                          <line x1="1" y1="12" x2="3" y2="12"/>
+                          <line x1="21" y1="12" x2="23" y2="12"/>
+                          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+                          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+                        </svg>
+                        <span>Light</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div id="palette-grid" class="palette-grid" role="radiogroup" aria-label="Material 3 built-in tonal palettes"></div>
+
+                  <div id="custom-themes-section" class="custom-themes-section" hidden>
+                    <span class="settings-section-kicker">Saved Custom Themes</span>
+                    <div id="custom-palette-grid" class="palette-grid" role="radiogroup" aria-label="Saved custom themes"></div>
+                  </div>
+                </section>
+
+                <!-- Tonal Card 2: Custom Dynamic Theme Generator -->
+                <section class="settings-card theme-creator-card" aria-labelledby="settings-custom-theme-title">
+                  <div>
+                    <h2 id="settings-custom-theme-title" class="settings-card-title">Custom Dynamic Theme</h2>
+                    <p class="settings-card-desc">Drag on the color wheel or enter any hex seed to generate a faithful Material 3 tonal palette, syntax theme, and terminal scheme live.</p>
+                  </div>
+
+                  <div class="theme-creator-body">
+                    <div
+                      id="color-wheel-stage"
+                      class="color-wheel-stage"
+                      role="slider"
+                      tabindex="0"
+                      aria-label="Seed color wheel picker"
+                      aria-valuetext="#4A7CF0"
+                    >
+                      <canvas id="color-wheel" class="color-wheel-canvas" width="184" height="184"></canvas>
+                      <span id="color-wheel-thumb" class="color-wheel-thumb" aria-hidden="true"></span>
+                    </div>
+
+                    <div class="theme-creator-controls">
+                      <div class="hex-preview-row">
+                        <span id="live-color-dot" class="live-color-dot" aria-hidden="true"></span>
+                        <label class="hex-field-wrap" for="input-theme-hex">
+                          <span class="m3-field-label">Seed color (Hex)</span>
+                          <input
+                            id="input-theme-hex"
+                            class="creator-input"
+                            type="text"
+                            value="#4A7CF0"
+                            maxlength="7"
+                            spellcheck="false"
+                            autocomplete="off"
+                            aria-label="Seed color hex value"
+                          />
+                        </label>
+                      </div>
+
+                      <div id="accent-presets" class="accent-presets-row" role="group" aria-label="Quick accent color presets"></div>
+
+                      <form id="form-save-theme" class="save-theme-row">
+                        <input
+                          id="input-theme-name"
+                          class="creator-input creator-input-ui"
+                          type="text"
+                          placeholder="Theme name (e.g. Ocean Teal)"
+                          maxlength="32"
+                          autocomplete="off"
+                          aria-label="Custom theme name"
+                        />
+                        <button id="btn-save-custom-theme" class="m3-btn m3-btn-filled" type="submit">
+                          Save Theme
+                        </button>
+                      </form>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Tonal Card 3: Autosave -->
+                <section class="settings-card" aria-labelledby="settings-autosave-title">
+                  <div class="settings-row">
+                    <div class="settings-row-text">
+                      <h2 id="settings-autosave-title" class="settings-card-title">Autosave</h2>
+                      <p class="settings-card-desc">Automatically debounce and write changes to disk after you pause typing.</p>
+                    </div>
+
+                    <button
+                      id="switch-autosave"
+                      class="m3-switch"
+                      type="button"
+                      role="switch"
+                      aria-checked="false"
+                      aria-labelledby="settings-autosave-title"
+                    >
+                      <span class="m3-switch-thumb" aria-hidden="true">
+                        <svg class="m3-switch-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                      </span>
+                    </button>
+                  </div>
+
+                  <div id="autosave-delay-panel" class="autosave-delay-panel" data-enabled="false">
+                    <div class="autosave-delay-inner">
+                      <div class="settings-subrow">
+                        <div class="settings-row-text">
+                          <span id="autosave-delay-label" class="settings-sublabel">Save delay</span>
+                          <span class="settings-subdesc">Wait time after your last keystroke before writing to disk.</span>
+                        </div>
+
+                        <div id="autosave-delay-group" class="segmented-pill" role="radiogroup" aria-labelledby="autosave-delay-label">
+                          <button class="segmented-option" type="button" role="radio" data-delay-option="500" aria-checked="false">500ms</button>
+                          <button class="segmented-option" type="button" role="radio" data-delay-option="1000" aria-checked="true">1s</button>
+                          <button class="segmented-option" type="button" role="radio" data-delay-option="2000" aria-checked="false">2s</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <!-- Calm M3 Empty State (no tab open) -->
+            <section id="editor-empty" class="editor-empty" aria-labelledby="welcome-heading">
+              <div class="empty-surface">
+                <div class="empty-badge" aria-hidden="true">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="16 18 22 12 16 6"/>
+                    <polyline points="8 6 2 12 8 18"/>
+                  </svg>
+                </div>
+                <h1 id="welcome-heading" class="empty-title">Focus on your code</h1>
+                <p class="empty-subtitle">
+                  Open a project folder, press <kbd>Ctrl</kbd>+<kbd>P</kbd> to jump to any file, <kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> to format, or <kbd>F5</kbd> to run C++ &amp; Python.
+                </p>
+                <div class="empty-actions">
+                  <button id="btn-welcome-open" class="m3-btn m3-btn-filled" type="button">
+                    <span>Open Folder</span>
+                  </button>
+                  <button id="btn-welcome-demo" class="m3-btn m3-btn-tonal" type="button">
+                    <span>Try Demo Workspace</span>
+                  </button>
+                </div>
+                <dl class="shortcut-list" aria-label="Keyboard shortcuts">
+                  <div class="shortcut-item">
+                    <dt>Find file</dt>
+                    <dd><kbd>Ctrl</kbd> <kbd>P</kbd></dd>
+                  </div>
+                  <div class="shortcut-item">
+                    <dt>Search workspace</dt>
+                    <dd><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd></dd>
+                  </div>
+                  <div class="shortcut-item">
+                    <dt>Split editor</dt>
+                    <dd><kbd>Ctrl</kbd> <kbd>\</kbd></dd>
+                  </div>
+                  <div class="shortcut-item">
+                    <dt>Format file</dt>
+                    <dd><kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>F</kbd></dd>
+                  </div>
+                </dl>
+              </div>
+            </section>
+
+            <!-- Recoverable Error State inside Editor -->
+            <section id="editor-error" class="editor-empty" hidden aria-live="assertive">
+              <div class="empty-surface error-surface">
+                <div class="empty-badge error-badge" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <line x1="12" y1="8" x2="12" y2="12"/>
+                    <line x1="12" y1="16" x2="12.01" y2="16"/>
+                  </svg>
+                </div>
+                <h2 class="empty-title">Couldn't open file</h2>
+                <p id="editor-error-msg" class="empty-subtitle"></p>
+                <div class="empty-actions">
+                  <button id="btn-dismiss-error" class="m3-btn m3-btn-tonal" type="button">
+                    Back to workspace
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Draggable Vertical Splitter -->
+          <div
+            id="split-resizer"
+            class="split-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize split editor panes"
+            tabindex="0"
+            hidden
+          >
+            <span class="split-resizer-pill" aria-hidden="true"></span>
+          </div>
+
+          <!-- Secondary Split Editor Pane -->
+          <div id="pane-secondary" class="editor-pane" data-pane="secondary" data-active="false" hidden>
+            <div id="pane-secondary-header" class="pane-header">
+              <span class="pane-active-dot" aria-hidden="true"></span>
+              <span id="pane-secondary-title" class="pane-title">Secondary Pane</span>
+              <span id="pane-secondary-dirty" class="tab-dirty" hidden aria-hidden="true"></span>
+              <button
+                id="btn-close-split"
+                class="icon-btn pane-close-btn"
+                type="button"
+                title="Close split pane (Ctrl+\)"
+                aria-label="Close secondary split pane"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"/>
+                  <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
+            </div>
+
+            <nav id="breadcrumbs-secondary" class="breadcrumbs-bar" aria-label="Secondary file breadcrumbs" hidden></nav>
+
+            <div id="editor-host-secondary" class="editor-host" hidden></div>
+
+            <section id="secondary-empty" class="editor-empty secondary-empty" aria-label="Secondary editor empty state">
+              <div class="empty-surface">
+                <p class="tree-empty-title">Secondary Editor</p>
+                <p class="tree-empty-desc">Click any file in Explorer, Search, or pick an open tab below to view side-by-side.</p>
+                <div id="secondary-tab-picker" class="secondary-tab-picker"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Collapsible, Resizable M3 Bottom Sheet: Terminal & Problems -->
+        <section
+          id="terminal-drawer"
+          class="terminal-drawer"
+          data-open="false"
+          aria-label="Bottom panel"
+          aria-hidden="true"
+        >
+          <div
+            id="terminal-resize-handle"
+            class="terminal-resize-handle"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize bottom panel"
+            tabindex="0"
+          >
+            <span class="terminal-drag-pill" aria-hidden="true"></span>
+          </div>
+
+          <header class="terminal-header">
+            <div class="terminal-header-start">
+              <div class="drawer-tab-pills" role="tablist" aria-label="Bottom panel tabs">
+                <button
+                  id="btn-drawer-tab-terminal"
+                  class="drawer-tab-pill"
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="4 17 10 11 4 5"/>
+                    <line x1="12" y1="19" x2="20" y2="19"/>
+                  </svg>
+                  <span>Terminal</span>
+                </button>
+                <button
+                  id="btn-drawer-tab-problems"
+                  class="drawer-tab-pill"
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/>
+                    <line x1="12" y1="8" x2="12" y2="12"/>
+                    <line x1="12" y1="16" x2="12.01" y2="16"/>
+                  </svg>
+                  <span>Problems</span>
+                  <span id="problems-badge" class="drawer-count-badge" hidden>0</span>
+                </button>
+              </div>
+              <span id="terminal-cwd" class="terminal-cwd">Ready</span>
+            </div>
+
+            <div class="terminal-header-actions">
+              <button
+                id="btn-terminal-clear"
+                class="icon-btn terminal-icon-btn"
+                type="button"
+                title="Clear terminal"
+                aria-label="Clear terminal output"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18"/>
+                  <path d="M8 6V4h8v2"/>
+                  <path d="M19 6l-1 14H6L5 6"/>
+                </svg>
+              </button>
+              <button
+                id="btn-terminal-restart"
+                class="icon-btn terminal-icon-btn"
+                type="button"
+                title="Restart shell"
+                aria-label="Restart terminal shell"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                  <polyline points="21 3 21 9 15 9"/>
+                </svg>
+              </button>
+              <button
+                id="btn-terminal-close"
+                class="icon-btn terminal-icon-btn"
+                type="button"
+                title="Close panel (Ctrl+`)"
+                aria-label="Close bottom panel"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"/>
+                  <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
+            </div>
+          </header>
+
+          <div id="terminal-mount" class="terminal-mount"></div>
+          <div id="problems-mount" class="problems-mount" hidden></div>
+        </section>
+
+        <!-- Subtle Calm Editor Status Footer -->
+        <footer class="status-strip" aria-label="Document status">
+          <div class="status-group">
+            <button
+              id="btn-toggle-terminal"
+              class="status-action-pill"
+              type="button"
+              title="Toggle terminal (Ctrl+`)"
+              aria-label="Toggle integrated terminal"
+              aria-controls="terminal-drawer"
+              aria-pressed="false"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="4 17 10 11 4 5"/>
+                <line x1="12" y1="19" x2="20" y2="19"/>
+              </svg>
+              <span>Terminal</span>
+            </button>
+            <button
+              id="btn-toggle-problems"
+              class="status-action-pill"
+              type="button"
+              title="Toggle Problems panel"
+              aria-label="Toggle Problems panel"
+              aria-controls="terminal-drawer"
+              aria-pressed="false"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <span id="status-problems-label">0</span>
+            </button>
+            <span id="status-path" class="status-item status-path">Ready</span>
+          </div>
+          <div class="status-group">
+            <span id="status-autosave" class="status-pill-muted" hidden>Autosave</span>
+            <span id="status-dirty" class="status-chip" hidden>Unsaved</span>
+            <span id="status-cursor" class="status-item">Ln 1, Col 1</span>
+            <span id="status-lang" class="status-item">Plain Text</span>
+            <span id="status-encoding" class="status-item">UTF-8</span>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <!-- Floating M3 Menus (Workspace Switcher, Breadcrumb Siblings, File Context Menu) -->
+  <div id="context-menu" class="context-menu" role="menu" aria-label="Actions menu" hidden></div>
+
+  <!-- M3 Expressive Command Palette & Fuzzy File Finder Modal -->
+  <dialog id="dialog-palette" class="m3-dialog palette-dialog" aria-label="Command palette and file finder">
+    <div class="palette-surface">
+      <div class="palette-input-row">
+        <button id="btn-palette-mode" class="palette-mode-chip" type="button" title="Switch between Files and Commands">
+          Files
+        </button>
+        <input
+          id="input-palette"
+          class="palette-input"
+          type="text"
+          placeholder="Search workspace files..."
+          autocomplete="off"
+          spellcheck="false"
+          aria-autocomplete="list"
+          aria-controls="palette-results"
+        />
+        <kbd class="palette-esc-hint" aria-hidden="true">Esc</kbd>
+      </div>
+
+      <ul id="palette-results" class="palette-results" role="listbox" aria-label="Search results"></ul>
+    </div>
+  </dialog>
+
+  <!-- M3 Dialog: Unsaved Changes Confirmation -->
+  <dialog id="dialog-unsaved" class="m3-dialog" aria-labelledby="unsaved-title" aria-describedby="unsaved-desc">
+    <div class="m3-dialog-surface">
+      <h2 id="unsaved-title" class="m3-dialog-title">Save changes before closing?</h2>
+      <p id="unsaved-desc" class="m3-dialog-body">Your changes will be lost if you close without saving.</p>
+      <div class="m3-dialog-actions">
+        <button id="btn-unsaved-discard" class="m3-btn m3-btn-danger-text" type="button">Discard</button>
+        <div class="m3-dialog-actions-end">
+          <button id="btn-unsaved-cancel" class="m3-btn m3-btn-text" type="button">Cancel</button>
+          <button id="btn-unsaved-save" class="m3-btn m3-btn-filled" type="button">Save &amp; Close</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- M3 Dialog: Create File / Create Folder / Rename Prompt -->
+  <dialog id="dialog-new-file" class="m3-dialog" aria-labelledby="newfile-title">
+    <form id="form-new-file" class="m3-dialog-surface" method="dialog">
+      <h2 id="newfile-title" class="m3-dialog-title">New file</h2>
+      <p id="newfile-parent-hint" class="m3-dialog-body">Create a file in the current workspace folder.</p>
+      <label class="m3-field" for="input-new-file">
+        <span id="newfile-field-label" class="m3-field-label">File name</span>
+        <input
+          id="input-new-file"
+          class="m3-input"
+          type="text"
+          placeholder="tasks.cpp"
+          autocomplete="off"
+          spellcheck="false"
+          required
+        />
+      </label>
+      <p id="newfile-error" class="m3-field-error" role="alert" hidden></p>
+      <div class="m3-dialog-actions">
+        <span></span>
+        <div class="m3-dialog-actions-end">
+          <button id="btn-newfile-cancel" class="m3-btn m3-btn-text" type="button">Cancel</button>
+          <button id="btn-newfile-submit" type="submit" class="m3-btn m3-btn-filled">Create</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- M3 Dialog: Delete Confirmation -->
+  <dialog id="dialog-delete" class="m3-dialog" aria-labelledby="delete-title" aria-describedby="delete-desc">
+    <div class="m3-dialog-surface">
+      <h2 id="delete-title" class="m3-dialog-title">Delete item?</h2>
+      <p id="delete-desc" class="m3-dialog-body">This action permanently removes the item from disk.</p>
+      <div class="m3-dialog-actions">
+        <span></span>
+        <div class="m3-dialog-actions-end">
+          <button id="btn-delete-cancel" class="m3-btn m3-btn-text" type="button">Cancel</button>
+          <button id="btn-delete-confirm" class="m3-btn m3-btn-danger-filled" type="button">Delete</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- M3 Snackbar Live Region -->
+  <div id="snackbar-region" class="snackbar-region" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Local Offline Bundles (CodeMirror 6 + xterm.js + Material Color Utilities) -->
+  <script src="./vendor/codemirror.bundle.js"></script>
+  <script src="./vendor/xterm.bundle.js"></script>
+  <script src="./vendor/m3-theme.bundle.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

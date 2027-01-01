@@ -1,0 +1,38 @@
+{
+  "name": "material_ide",
+  "version": "0.1.0",
+  "description": "Lightweight cross-platform Material 3 Expressive code IDE built with Tauri v2 and CodeMirror 6",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/codemirror-entry.js --bundle --format=iife --global-name=CM6 --minify --outfile=www/vendor/codemirror.bundle.js && esbuild src/xterm-entry.js --bundle --format=iife --global-name=XTermBundle --minify --outfile=www/vendor/xterm.bundle.js && esbuild src/m3-theme-engine.js --bundle --format=iife --global-name=M3ThemeEngine --minify --outfile=www/vendor/m3-theme.bundle.js",
+    "dev": "npm run build",
+    "tauri": "tauri",
+    "install-linux": "bash scripts/install-linux.sh"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.1",
+    "@codemirror/commands": "^6.10.3",
+    "@codemirror/lang-cpp": "^6.0.3",
+    "@codemirror/lang-css": "^6.3.1",
+    "@codemirror/lang-html": "^6.4.11",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lang-markdown": "^6.5.0",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/lang-rust": "^6.0.2",
+    "@codemirror/language": "^6.12.2",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/search": "^6.6.0",
+    "@codemirror/state": "^6.6.0",
+    "@codemirror/view": "^6.41.0",
+    "@lezer/highlight": "^1.2.3",
+    "@material/material-color-utilities": "^0.4.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "codemirror": "^6.0.2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "esbuild": "^0.28.0"
+  }
+}
